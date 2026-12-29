@@ -18,11 +18,14 @@ class Control extends FrameLayout {
             "camera", "calc", "clock", "saver", "settings"};
     static final String[] NAMES = {"Connectivity", "Media", "Brightness", "Volume", "Torch", "Rotation lock",
             "Do not disturb", "Silent", "Camera", "Calculator", "Alarms", "Battery saver", "Settings"};
-    static final String DEFAULT = "net:2:2,media:2:2,bright:1:2,volume:1:2,torch:1:1,rotate:1:1,dnd:2:1,camera:1:1,calc:1:1,clock:1:1,settings:1:1";
+    static final String DEFAULT = "net:2:2,media:2:2,rotate:1:1,ringer:1:1,bright:1:2,volume:1:2,dnd:2:1,torch:1:1,clock:1:1,calc:1:1,camera:1:1,settings:1:1";
     private static final String[] TOGGLE_KEYS = {"torch", "airplane", "wifi", "bt", "data", "rotate", "dnd", "ringer", "saver"};
 
     final Main main;
-    boolean editing;
+    boolean editing, sliderHeld;
+    private float startX, startY, lastY, speed;
+    private long lastTime;
+    private boolean closing;
     private final List<Tile> tiles = new ArrayList<Tile>();
     private final Map<String, Boolean> activeCache = new HashMap<String, Boolean>();
     private float brightCache = 0.5f;
@@ -38,14 +41,18 @@ class Control extends FrameLayout {
     Control(Main m) {
         super(m);
         main = m;
-        setBackgroundColor(0x44000000);
+        setBackgroundColor(0x99000000);
         setClickable(true);
         LinearLayout column = new LinearLayout(m);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(m.dp(18), m.dp(8), m.dp(18), m.dp(8));
+        column.setPadding(m.dp(26), m.dp(8), m.dp(18), m.dp(8));
         LinearLayout bar = new LinearLayout(m);
-        edit = button("Edit"); add = button("+ Add"); style = button("Glass");
-        bar.addView(edit); bar.addView(add); bar.addView(style);
+        add = button("+"); edit = button("Edit"); style = button("Glass");
+        bar.addView(add, new LinearLayout.LayoutParams(m.dp(44), m.dp(44)));
+        bar.addView(new View(m), new LinearLayout.LayoutParams(0, 1, 1));
+        bar.addView(edit, new LinearLayout.LayoutParams(-2, m.dp(44)));
+        bar.addView(style, new LinearLayout.LayoutParams(-2, m.dp(44)));
+        bar.setPadding(0, m.dp(4), 0, m.dp(20));
         column.addView(bar, -1, -2);
         board = new Board(m);
         scroll = new ScrollView(m);
@@ -53,13 +60,10 @@ class Control extends FrameLayout {
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.addView(board, -1, -2);
         column.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView close = button("Close");
-        column.addView(close, -1, -2);
         addView(column, -1, -1);
         edit.setOnClickListener(new OnClickListener() { public void onClick(View v) { setEditing(!editing); } });
         add.setOnClickListener(new OnClickListener() { public void onClick(View v) { addMenu(); } });
         style.setOnClickListener(new OnClickListener() { public void onClick(View v) { main.glassMenu(); } });
-        close.setOnClickListener(new OnClickListener() { public void onClick(View v) { main.closeControl(); } });
 
         try {
             camera = (CameraManager) m.getSystemService(Context.CAMERA_SERVICE);
@@ -85,6 +89,49 @@ class Control extends FrameLayout {
         load();
     }
 
+    /** Swipe up anywhere (except on a slider) to close; the panel follows the finger. */
+    @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        float x = e.getRawX(), y = e.getRawY();
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            animate().cancel();
+            setTranslationY(0f);
+            setAlpha(1f);
+            startX = x; startY = lastY = y; speed = 0;
+            lastTime = e.getEventTime();
+            closing = sliderHeld = false;
+            return super.dispatchTouchEvent(e);
+        }
+        if (action == MotionEvent.ACTION_MOVE) {
+            long dt = e.getEventTime() - lastTime;
+            if (dt > 0) speed = (y - lastY) / dt;
+            lastY = y;
+            lastTime = e.getEventTime();
+            float up = startY - y;
+            if (!closing && !editing && !sliderHeld && !scroll.canScrollVertically(1)
+                    && up > ViewConfiguration.get(main).getScaledTouchSlop() && up > Math.abs(x - startX) * 1.5f) {
+                closing = true;
+                MotionEvent cancel = MotionEvent.obtain(e);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(cancel);
+                cancel.recycle();
+            }
+            if (closing) {
+                float move = Math.min(0f, y - startY);
+                setTranslationY(move);
+                setAlpha(Math.max(0.3f, 1f + move / Math.max(1, getHeight())));
+                return true;
+            }
+        }
+        if (closing && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+            closing = false;
+            if (action == MotionEvent.ACTION_UP && (startY - y > main.dp(90) || speed < -0.6f * Glass.density)) main.dismissControl();
+            else animate().translationY(0f).alpha(1f).setDuration(180);
+            return true;
+        }
+        return closing || super.dispatchTouchEvent(e);
+    }
+
     void release() {
         try {
             if (torchWatch != null && camera != null) camera.unregisterTorchCallback(torchWatch);
@@ -97,12 +144,9 @@ class Control extends FrameLayout {
         t.setTextColor(-1);
         t.setTextSize(14);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(main.dp(16), main.dp(10), main.dp(16), main.dp(10));
+        t.setPadding(main.dp(14), 0, main.dp(14), 0);
         t.setShadowLayer(main.dp(3), 0, 1, 0xaa000000);
         t.setBackground(new Glass(t, 22));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
-        lp.setMargins(main.dp(4), main.dp(8), main.dp(4), main.dp(8));
-        t.setLayoutParams(lp);
         return t;
     }
 
