@@ -11,7 +11,7 @@ class Glass extends Drawable {
     static float bend = 1f, density = 3f;
 
     private final View host;
-    private final float radiusDp;
+    float radiusDp;
     int overlay;
     private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
