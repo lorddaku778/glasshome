@@ -1,0 +1,30 @@
+name: Build GlassHome APK
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Arrange files
+        run: |
+          mkdir -p src/com/example/glassphone assets
+          for f in *.java; do [ -f "$f" ] && mv "$f" src/com/example/glassphone/; done
+          for f in wall.png o.ttf; do [ -f "$f" ] && mv "$f" assets/; done
+          test -f glasshome.keystore
+      - name: Install SDK parts
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-31" "build-tools;34.0.0"
+          echo "$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_PATH"
+      - name: Build
+        run: sh build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlassHome-v5
+          path: GlassHome-v5.apk
