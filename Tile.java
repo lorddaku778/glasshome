@@ -28,9 +28,11 @@ class Tile extends View {
 
     @Override protected void onSizeChanged(int W, int H, int oldW, int oldH) {
         super.onSizeChanged(W, H, oldW, oldH);
+        // circles and capsules like iOS; only large blocks keep rounded corners
+        glass.radiusDp = slider() || w == 1 || h == 1 ? 100 : 34;
         glass.setBounds(0, 0, W, H);
         clip.reset();
-        float rad = Math.min(d(28), Math.min(W, H) / 2f);
+        float rad = Math.min(d(glass.radiusDp), Math.min(W, H) / 2f);
         clip.addRoundRect(0, 0, W, H, rad, rad, Path.Direction.CW);
     }
 
@@ -40,7 +42,8 @@ class Tile extends View {
         boolean on = cc.active(id);
         glass.overlay = on && !slider() && !id.equals("net") && !id.equals("media") ? 0xd9ffffff : 0;
         glass.draw(c);
-        int ink = glass.overlay != 0 ? 0xff1565d8 : 0xffffffff;
+        int ink = glass.overlay == 0 ? 0xffffffff
+                : id.equals("rotate") ? 0xffe5484d : id.equals("dnd") ? 0xff5e5ce6 : 0xff1565d8;
         if (slider()) {
             value = dragging && !cc.editing ? value : cc.level(id);
             c.save();
@@ -51,14 +54,14 @@ class Tile extends View {
             if (h > w) c.drawRect(0, H * (1 - value), W, H, p); else c.drawRect(0, 0, W * value, H, p);
             c.restore();
             boolean covered = h > w ? value > .2f : value > .5f / w;
-            icon(c, id, h > w ? W / 2f : d(36), h > w ? H - d(34) : H / 2f, d(12), covered ? 0xff666b73 : 0xffffffff);
+            icon(c, id, h > w ? W / 2f : d(36), h > w ? H - d(34) : H / 2f, d(12), covered ? (id.equals("bright") ? 0xfff5b800 : 0xff17aee8) : 0xffffffff);
         } else if (id.equals("net")) {
             String[] k = {"airplane", "data", "wifi", "bt"};
             for (int i = 0; i < 4; i++) {
                 float x = W * (i % 2 == 0 ? .29f : .71f), y = H * (i < 2 ? .29f : .71f);
                 p.setStyle(Paint.Style.FILL);
                 p.setShader(null);
-                p.setColor(cc.active(k[i]) ? 0xff2484ff : 0x40ffffff);
+                p.setColor(!cc.active(k[i]) ? 0x40ffffff : i == 0 ? 0xffff9500 : i == 1 ? 0xff34c759 : 0xff2484ff);
                 c.drawCircle(x, y, Math.min(W, H) * .17f, p);
                 icon(c, k[i], x, y, Math.min(W, H) * .085f, 0xffffffff);
             }
@@ -207,7 +210,7 @@ class Tile extends View {
             case MotionEvent.ACTION_DOWN:
                 downX = e.getRawX(); downY = e.getRawY(); moved = false; dragging = true;
                 if (cc.editing || slider()) getParent().requestDisallowInterceptTouchEvent(true);
-                if (slider()) value = cc.level(id);
+                if (slider()) { value = cc.level(id); cc.sliderHeld = !cc.editing; }
                 if (!cc.editing) animate().scaleX(.96f).scaleY(.96f).setDuration(90);
                 return true;
             case MotionEvent.ACTION_MOVE:
