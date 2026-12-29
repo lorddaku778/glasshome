@@ -26,7 +26,7 @@ public class Main extends Activity {
     }
 
     SharedPreferences prefs;
-    private Bitmap wall;
+    private Bitmap wall, ccBack;
     private List<App> apps = new ArrayList<App>();
     private final List<App> shown = new ArrayList<App>();
     private BaseAdapter adapter;
@@ -101,7 +101,7 @@ public class Main extends Activity {
 
     @Override public void onBackPressed() {
         if (sheet != null) closeSheet();
-        else if (control.getVisibility() == View.VISIBLE) closeControl();
+        else if (control.getVisibility() == View.VISIBLE) dismissControl();
         else if (drawer.getVisibility() == View.VISIBLE) closeDrawer(true);
     }
 
@@ -235,12 +235,25 @@ public class Main extends Activity {
         page.setVisibility(View.INVISIBLE);
         control.setVisibility(View.VISIBLE);
         control.setAlpha(0f);
-        control.setTranslationY(-dp(36));
+        control.setTranslationY(-dp(60));
+        if (wall != null) {
+            if (ccBack == null) ccBack = Glass.blur(wall, Glass.screenW, Glass.screenH, 7);
+            android.graphics.drawable.BitmapDrawable bg = new android.graphics.drawable.BitmapDrawable(getResources(), ccBack);
+            bg.setColorFilter(0xff666666, PorterDuff.Mode.MULTIPLY);
+            control.setBackground(bg);
+        }
         control.refresh();
-        control.animate().alpha(1f).translationY(0f).withLayer().setDuration(180)
+        control.animate().alpha(1f).translationY(0f).withLayer().setDuration(260)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(new Runnable() {
             public void run() { invalidateTree(control); }
         });
+    }
+
+    void dismissControl() {
+        control.animate().cancel();
+        control.animate().alpha(0f).translationY(-root.getHeight() / 3f).withLayer().setDuration(220)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                .withEndAction(new Runnable() { public void run() { closeControl(); } });
     }
 
     void closeControl() {
@@ -341,11 +354,12 @@ public class Main extends Activity {
         });
 
         dock = new LinearLayout(this);
-        dock.setBackground(new Glass(dock, 32));
-        dock.setPadding(dp(6), dp(12), dp(6), dp(12));
+        dock.setBackground(new Glass(dock, 100));
+        dock.setPadding(dp(16), dp(12), dp(16), dp(12));
         dock.setMinimumHeight(dp(80));
         LinearLayout.LayoutParams d = new LinearLayout.LayoutParams(-1, -2);
         d.topMargin = dp(10);
+        d.leftMargin = d.rightMargin = dp(4);
         page.addView(dock, d);
         root.addView(page, -1, -1);
 
