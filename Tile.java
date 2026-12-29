@@ -244,7 +244,7 @@ class Tile extends View {
                 dragging = false;
                 setTranslationX(0); setTranslationY(0);
                 animate().scaleX(1).scaleY(1).setDuration(90);
-                return true;
+                return true; 
         }
         return true;
     }
